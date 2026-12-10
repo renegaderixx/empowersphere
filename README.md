@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EmpowerCampus
 
-## Getting Started
+Youth workforce operations platform for **Step-Up Omaha**. Next.js (App Router) + TypeScript, built to deploy on Vercel.
 
-First, run the development server:
+**Phases 1–2 are in this repo.** It runs two ways with no code change:
+
+- **No env vars** → in-memory mock data, no auth. Local dev, boots instantly.
+- **Firebase env vars present** → live Firestore, session-cookie auth, custom-claim roles, viewer-scoped queries. See **[SETUP-FIREBASE.md](./SETUP-FIREBASE.md)**.
+
+The switch is automatic (`lib/data-layer.ts` → `resolveDataSource()`).
+
+## What's in this build
+
+| Screen | Route | What it proves |
+|---|---|---|
+| Operations dashboard | `/` | Season-filtered triage rail, safety dots, compliance bars, multi-select + bulk assign, full worksites drop out of the dropdown |
+| Intern profile | `/interns/[id]` | Medical safety banner with acknowledge-logging, 3-bucket compliance tracker, sibling links, 3-absence review state |
+| Application intake | `/apply` | Document hard-stop — submit stays locked until required docs are attached; required income docs change with declared status |
+
+The rule engine (`lib/rules.ts`), RBAC matrix (`lib/rbac.ts`), and data model (`lib/types.ts`) encode the spec directly, not just the UI.
+
+## Run it locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Deploy to Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm i -g vercel
+vercel             # first run links the project
+vercel --prod      # ships it
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Or push to GitHub and "Import Project" in the Vercel dashboard. `vercel.json` is already configured (framework auto-detected, region `cle1` — closest edge to Omaha).
 
-## Learn More
+## The one seam that matters
 
-To learn more about Next.js, take a look at the following resources:
+Every screen reads through `lib/data-layer.ts`. Today it returns mock data. To go live you write **one** new file implementing the `DataSource` interface against Firebase or Supabase, then change the last line:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```ts
+export const db: DataSource = new FirebaseDataSource();  // was: new MockDataSource()
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+No page or component changes.
 
-## Deploy on Vercel
+## Build roadmap (honest version)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Phase 1 — this repo. Done.** Screens, rules, model, deployable shell.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Phase 2 — real backend. Done (Firebase).** Firestore `DataSource`, session-cookie auth, custom-claim roles, viewer-scoped reads, security rules mirroring the RBAC matrix, medical-data partition. Setup in SETUP-FIREBASE.md.
+
+**Phase 3 — document storage + hard-stop enforcement.** Storage bucket per compliance category; the server re-checks `evaluateHardStop()` before writing `status = APPLIED` (the client block is UX, the server block is the real gate).
+
+**Phase 4 — automation.** Email (Resend/SendGrid) for submission + missing-doc + termination alerts; SMS (Twilio) for the 48-hour nudges.
+
+**Phase 5 — the finicky ones.** Income-date validation (recommend attested pay-date + evidence upload over unreliable OCR), optional digital-notary integration, audit-log surface for leadership overrides.
+
+## Not solved by code alone
+
+FERPA/HIPAA-alignment is configuration + operational policy + provider agreements (BAAs), not a library. Both Firebase and Supabase can be run compliantly, but that's a setup track, not a `npm install`.
