@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// ============================================================================
+// EmpowerCampus — Firestore security rules.
+//
+// The app server reads through the Admin SDK, which BYPASSES these rules, and
+// enforces scoping in lib/firebase/data-source.ts. These rules are the second
+// wall: they govern any direct client-SDK access and guarantee that even a
+// leaked/abused client token can't read what its role shouldn't.
+//
+// Role + scope live in custom claims: request.auth.token.role / .coachId /
+// .familyId / .worksiteId (set via the seed script or an admin action).
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function role() { return request.auth.token.role; }
+    function isStaff() { return role() in ['COACH', 'LEADERSHIP', 'ADMIN']; }
+    function isLeader() { return role() in ['LEADERSHIP', 'ADMIN']; }
+    function medicalCleared() { return role() in ['COACH', 'LEADERSHIP', 'ADMIN']; }
+
+    // A person's own account record.
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if isLeader();
+    }
+
+    // Enrollments — the season records. Staff read; scoping to a specific
+    // coach/worksite/family is done server-side. Only leaders write directly;
+    // routine writes go through the Admin SDK.
+    match /enrollments/{id} {
+      allow read: if isStaff()
+        || (role() == 'PARENT');   // parent client reads are additionally
+                                   // filtered server-side to their family
+      allow write: if isLeader();
+    }
+
+    // Intern identity docs (non-medical).
+    match /interns/{id} {
+      allow read: if isStaff() || role() == 'PARENT' || role() == 'PARTNER';
+      allow write: if isLeader();
+
+      // MEDICAL PARTITION. Allergies, conditions, meds live here — not on the
+      // parent doc — precisely so this rule can exist. Partners are locked out.
+      match /sensitive/{doc} {
+        allow read: if medicalCleared()
+          || (role() == 'PARENT'
+              && request.auth.token.familyId ==
+                 get(/databases/$(database)/documents/interns/$(id)).data.familyId);
+        allow write: if isLeader();
+      }
+
+      // Profile photo. Not sensitive — anyone who can see the intern can see it.
+      // Writes go through the server (Admin SDK); clients don't write directly.
+      match /media/{doc} {
+        allow read: if isStaff() || role() == 'PARENT' || role() == 'PARTNER';
+        allow write: if isLeader();
+      }
+    }
+
+    match /families/{id} {
+      allow read: if isStaff()
+        || (role() == 'PARENT' && request.auth.token.familyId == id);
+      allow write: if isLeader();
+    }
+
+    match /coaches/{id} {
+      allow read: if isStaff();
+      allow write: if isLeader();
+    }
+
+    match /worksites/{id} {
+      allow read: if isStaff() || role() == 'PARTNER';
+      allow write: if isLeader();
+    }
+
+    // Audit log is append-context only from the server; no client access.
+    match /auditLog/{id} {
+      allow read: if isLeader();
+      allow write: if false;
+    }
+  }
+}

@@ -1,65 +1,65 @@
-import Image from "next/image";
+import Link from "next/link";
+import { OperationsBoard } from "@/components/OperationsBoard";
+import { CURRENT_SEASON, resolveDataSource } from "@/lib/data-layer";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+// Seasons available in the switcher. Add years here as they come.
+const SEASONS = [2026, 2025];
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ season?: string }>;
+}) {
+  const sp = await searchParams;
+  const parsed = Number(sp.season);
+  const season = SEASONS.includes(parsed) ? parsed : CURRENT_SEASON;
+
+  const db = await resolveDataSource();
+  const [rows, coaches, worksites] = await Promise.all([
+    db.getInterns(season),
+    db.getCoaches(season),
+    db.getWorksites(season),
+  ]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div style={{ paddingTop: 32 }}>
+      <div className="eyebrow">Summer operations</div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "baseline",
+          justifyContent: "space-between",
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
+        <h1 className="page">What needs you today</h1>
+        <div className="season-switch">
+          {SEASONS.map((y) => (
+            <Link
+              key={y}
+              href={`/?season=${y}`}
+              className={`season-pill ${y === season ? "on" : ""}`}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+              {y}
+            </Link>
+          ))}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </div>
+      <p className="sub">
+        {rows.length} intern{rows.length === 1 ? "" : "s"} in season {season}.
+        {season < CURRENT_SEASON
+          ? " Archived roster — historical."
+          : " Prior years are archived out of this view."}
+      </p>
+      <OperationsBoard
+        rows={rows}
+        coaches={coaches}
+        worksites={worksites}
+        season={season}
+      />
     </div>
   );
 }
